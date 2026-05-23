@@ -1,4 +1,5 @@
 import 'package:bluebubbles/app/layouts/settings/pages/misc/logging_panel.dart';
+import 'package:bluebubbles/app/layouts/settings/pages/misc/rcs_debug_panel.dart';
 import 'package:bluebubbles/app/layouts/settings/widgets/content/log_level_selector.dart';
 import 'package:bluebubbles/app/layouts/settings/widgets/content/next_button.dart';
 import 'package:bluebubbles/helpers/backend/settings_helpers.dart';
@@ -611,6 +612,29 @@ class _TroubleshootPanelState extends OptimizedState<TroubleshootPanel> {
                       title: "Enable Developer Mode",
                       backgroundColor: tileColor,
                     )),
+                  ],
+                ),
+                SettingsHeader(
+                    iosSubtitle: iosSubtitle,
+                    materialSubtitle: materialSubtitle,
+                    text: "Experimental"),
+                SettingsSection(
+                  backgroundColor: tileColor,
+                  children: [
+                    SettingsTile(
+                      leading: const SettingsLeadingIcon(
+                        iosIcon: CupertinoIcons.chat_bubble_2,
+                        materialIcon: Icons.sms,
+                        containerColor: Colors.teal,
+                      ),
+                      title: "RCS (Google Messages) Prototype",
+                      subtitle:
+                          "Pair via Google account cookies and stream incoming messages. Debug-only; does not save to the chat list.",
+                      trailing: const NextButton(),
+                      onTap: () {
+                        ns.pushSettings(context, RcsDebugPanel());
+                      },
+                    ),
                   ],
                 ),
                 if (kIsDesktop) const SizedBox(height: 100),

@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/api.dart';
+import 'api/rcs.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -67,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.3.0';
 
   @override
-  int get rustContentHash => -1267927268;
+  int get rustContentHash => -349782523;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -1033,6 +1034,23 @@ abstract class RustLibApi extends BaseApi {
       required JoinedOsConfig config,
       required VerifyBody body,
       required String code});
+
+  Future<void> crateApiRcsRcsConnect();
+
+  Stream<RcsEvent> crateApiRcsRcsEventStream();
+
+  Future<bool> crateApiRcsRcsHasSession();
+
+  Future<bool> crateApiRcsRcsLoadSession({required String statePath});
+
+  Future<void> crateApiRcsRcsLogout();
+
+  Future<RcsPairingEvent> crateApiRcsRcsPollPairingEvent(
+      {required int timeoutMs});
+
+  Future<void> crateApiRcsRcsSaveSession({required String statePath});
+
+  Future<void> crateApiRcsRcsStartGaiaPairing({required String cookies});
 
   RustArcIncrementStrongCountFnType
       get rust_arc_increment_strong_count_ApsConnection;
@@ -8805,6 +8823,200 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["path", "accountMut", "anisette", "config", "body", "code"],
       );
 
+  @override
+  Future<void> crateApiRcsRcsConnect() {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 259, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiRcsRcsConnectConstMeta,
+      argValues: [],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsConnectConstMeta => const TaskConstMeta(
+        debugName: "rcs_connect",
+        argNames: [],
+      );
+
+  @override
+  Stream<RcsEvent> crateApiRcsRcsEventStream() {
+    final sink = RustStreamSink<RcsEvent>();
+    unawaited(handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_StreamSink_rcs_event_Sse(sink, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 260, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiRcsRcsEventStreamConstMeta,
+      argValues: [sink],
+      apiImpl: this,
+    )));
+    return sink.stream;
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsEventStreamConstMeta => const TaskConstMeta(
+        debugName: "rcs_event_stream",
+        argNames: ["sink"],
+      );
+
+  @override
+  Future<bool> crateApiRcsRcsHasSession() {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 261, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_bool,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiRcsRcsHasSessionConstMeta,
+      argValues: [],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsHasSessionConstMeta => const TaskConstMeta(
+        debugName: "rcs_has_session",
+        argNames: [],
+      );
+
+  @override
+  Future<bool> crateApiRcsRcsLoadSession({required String statePath}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(statePath, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 262, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_bool,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiRcsRcsLoadSessionConstMeta,
+      argValues: [statePath],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsLoadSessionConstMeta => const TaskConstMeta(
+        debugName: "rcs_load_session",
+        argNames: ["statePath"],
+      );
+
+  @override
+  Future<void> crateApiRcsRcsLogout() {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 263, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiRcsRcsLogoutConstMeta,
+      argValues: [],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsLogoutConstMeta => const TaskConstMeta(
+        debugName: "rcs_logout",
+        argNames: [],
+      );
+
+  @override
+  Future<RcsPairingEvent> crateApiRcsRcsPollPairingEvent(
+      {required int timeoutMs}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_i_32(timeoutMs, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 264, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_rcs_pairing_event,
+        decodeErrorData: null,
+      ),
+      constMeta: kCrateApiRcsRcsPollPairingEventConstMeta,
+      argValues: [timeoutMs],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsPollPairingEventConstMeta =>
+      const TaskConstMeta(
+        debugName: "rcs_poll_pairing_event",
+        argNames: ["timeoutMs"],
+      );
+
+  @override
+  Future<void> crateApiRcsRcsSaveSession({required String statePath}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(statePath, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 265, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiRcsRcsSaveSessionConstMeta,
+      argValues: [statePath],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsSaveSessionConstMeta => const TaskConstMeta(
+        debugName: "rcs_save_session",
+        argNames: ["statePath"],
+      );
+
+  @override
+  Future<void> crateApiRcsRcsStartGaiaPairing({required String cookies}) {
+    return handler.executeNormal(NormalTask(
+      callFfi: (port_) {
+        final serializer = SseSerializer(generalizedFrbRustBinding);
+        sse_encode_String(cookies, serializer);
+        pdeCallFfi(generalizedFrbRustBinding, serializer,
+            funcId: 266, port: port_);
+      },
+      codec: SseCodec(
+        decodeSuccessData: sse_decode_unit,
+        decodeErrorData: sse_decode_AnyhowException,
+      ),
+      constMeta: kCrateApiRcsRcsStartGaiaPairingConstMeta,
+      argValues: [cookies],
+      apiImpl: this,
+    ));
+  }
+
+  TaskConstMeta get kCrateApiRcsRcsStartGaiaPairingConstMeta =>
+      const TaskConstMeta(
+        debugName: "rcs_start_gaia_pairing",
+        argNames: ["cookies"],
+      );
+
   Future<void> Function(int, dynamic)
       encode_DartFn_Inputs_String_Output_String_AnyhowException(
           FutureOr<String> Function(String) raw) {
@@ -10739,6 +10951,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   RustStreamSink<MMCSTransferProgress>
       dco_decode_StreamSink_mmcs_transfer_progress_Sse(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    throw UnimplementedError();
+  }
+
+  @protected
+  RustStreamSink<RcsEvent> dco_decode_StreamSink_rcs_event_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
   }
@@ -14812,6 +15030,47 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RcsEvent dco_decode_rcs_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return RcsEvent(
+      kind: dco_decode_String(arr[0]),
+      conversationId: dco_decode_opt_String(arr[1]),
+      participantId: dco_decode_opt_String(arr[2]),
+      messageId: dco_decode_opt_String(arr[3]),
+      timestamp: dco_decode_opt_box_autoadd_i_64(arr[4]),
+      text: dco_decode_opt_String(arr[5]),
+      error: dco_decode_opt_String(arr[6]),
+      rawJson: dco_decode_String(arr[7]),
+    );
+  }
+
+  @protected
+  RcsPairingEvent dco_decode_rcs_pairing_event(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    switch (raw[0]) {
+      case 0:
+        return RcsPairingEvent_Emoji(
+          dco_decode_String(raw[1]),
+        );
+      case 1:
+        return RcsPairingEvent_Success();
+      case 2:
+        return RcsPairingEvent_Error(
+          dco_decode_String(raw[1]),
+        );
+      case 3:
+        return RcsPairingEvent_Timeout();
+      case 4:
+        return RcsPairingEvent_None();
+      default:
+        throw Exception("unreachable");
+    }
+  }
+
+  @protected
   ReactMessage dco_decode_react_message(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -17859,6 +18118,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   RustStreamSink<MMCSTransferProgress>
       sse_decode_StreamSink_mmcs_transfer_progress_Sse(
           SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    throw UnimplementedError('Unreachable ()');
+  }
+
+  @protected
+  RustStreamSink<RcsEvent> sse_decode_StreamSink_rcs_event_Sse(
+      SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     throw UnimplementedError('Unreachable ()');
   }
@@ -22805,6 +23071,51 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  RcsEvent sse_decode_rcs_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_kind = sse_decode_String(deserializer);
+    var var_conversationId = sse_decode_opt_String(deserializer);
+    var var_participantId = sse_decode_opt_String(deserializer);
+    var var_messageId = sse_decode_opt_String(deserializer);
+    var var_timestamp = sse_decode_opt_box_autoadd_i_64(deserializer);
+    var var_text = sse_decode_opt_String(deserializer);
+    var var_error = sse_decode_opt_String(deserializer);
+    var var_rawJson = sse_decode_String(deserializer);
+    return RcsEvent(
+        kind: var_kind,
+        conversationId: var_conversationId,
+        participantId: var_participantId,
+        messageId: var_messageId,
+        timestamp: var_timestamp,
+        text: var_text,
+        error: var_error,
+        rawJson: var_rawJson);
+  }
+
+  @protected
+  RcsPairingEvent sse_decode_rcs_pairing_event(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var tag_ = sse_decode_i_32(deserializer);
+    switch (tag_) {
+      case 0:
+        var var_field0 = sse_decode_String(deserializer);
+        return RcsPairingEvent_Emoji(var_field0);
+      case 1:
+        return RcsPairingEvent_Success();
+      case 2:
+        var var_field0 = sse_decode_String(deserializer);
+        return RcsPairingEvent_Error(var_field0);
+      case 3:
+        return RcsPairingEvent_Timeout();
+      case 4:
+        return RcsPairingEvent_None();
+      default:
+        throw UnimplementedError('');
+    }
+  }
+
+  @protected
   ReactMessage sse_decode_react_message(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_toUuid = sse_decode_String(deserializer);
@@ -25856,6 +26167,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         self.setupAndSerialize(
             codec: SseCodec(
           decodeSuccessData: sse_decode_mmcs_transfer_progress,
+          decodeErrorData: sse_decode_AnyhowException,
+        )),
+        serializer);
+  }
+
+  @protected
+  void sse_encode_StreamSink_rcs_event_Sse(
+      RustStreamSink<RcsEvent> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(
+        self.setupAndSerialize(
+            codec: SseCodec(
+          decodeSuccessData: sse_decode_rcs_event,
           decodeErrorData: sse_decode_AnyhowException,
         )),
         serializer);
@@ -29992,6 +30316,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_CastedPrimitive_u_64(self.totalBytes, serializer);
     sse_encode_CastedPrimitive_u_64(self.availableBytes, serializer);
     sse_encode_CastedPrimitive_u_64(self.messagesBytes, serializer);
+  }
+
+  @protected
+  void sse_encode_rcs_event(RcsEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.kind, serializer);
+    sse_encode_opt_String(self.conversationId, serializer);
+    sse_encode_opt_String(self.participantId, serializer);
+    sse_encode_opt_String(self.messageId, serializer);
+    sse_encode_opt_box_autoadd_i_64(self.timestamp, serializer);
+    sse_encode_opt_String(self.text, serializer);
+    sse_encode_opt_String(self.error, serializer);
+    sse_encode_String(self.rawJson, serializer);
+  }
+
+  @protected
+  void sse_encode_rcs_pairing_event(
+      RcsPairingEvent self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    switch (self) {
+      case RcsPairingEvent_Emoji(field0: final field0):
+        sse_encode_i_32(0, serializer);
+        sse_encode_String(field0, serializer);
+      case RcsPairingEvent_Success():
+        sse_encode_i_32(1, serializer);
+      case RcsPairingEvent_Error(field0: final field0):
+        sse_encode_i_32(2, serializer);
+        sse_encode_String(field0, serializer);
+      case RcsPairingEvent_Timeout():
+        sse_encode_i_32(3, serializer);
+      case RcsPairingEvent_None():
+        sse_encode_i_32(4, serializer);
+      default:
+        throw UnimplementedError('');
+    }
   }
 
   @protected

@@ -4,6 +4,7 @@
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
 import 'api/api.dart';
+import 'api/rcs.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
@@ -1065,6 +1066,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   RustStreamSink<MMCSTransferProgress>
       dco_decode_StreamSink_mmcs_transfer_progress_Sse(dynamic raw);
+
+  @protected
+  RustStreamSink<RcsEvent> dco_decode_StreamSink_rcs_event_Sse(dynamic raw);
 
   @protected
   RustStreamSink<TransferProgress> dco_decode_StreamSink_transfer_progress_Sse(
@@ -2431,6 +2435,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuotaInfo dco_decode_quota_info(dynamic raw);
 
   @protected
+  RcsEvent dco_decode_rcs_event(dynamic raw);
+
+  @protected
+  RcsPairingEvent dco_decode_rcs_pairing_event(dynamic raw);
+
+  @protected
   ReactMessage dco_decode_react_message(dynamic raw);
 
   @protected
@@ -3675,6 +3685,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   RustStreamSink<MMCSTransferProgress>
       sse_decode_StreamSink_mmcs_transfer_progress_Sse(
           SseDeserializer deserializer);
+
+  @protected
+  RustStreamSink<RcsEvent> sse_decode_StreamSink_rcs_event_Sse(
+      SseDeserializer deserializer);
 
   @protected
   RustStreamSink<TransferProgress> sse_decode_StreamSink_transfer_progress_Sse(
@@ -5177,6 +5191,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QuotaInfo sse_decode_quota_info(SseDeserializer deserializer);
 
   @protected
+  RcsEvent sse_decode_rcs_event(SseDeserializer deserializer);
+
+  @protected
+  RcsPairingEvent sse_decode_rcs_pairing_event(SseDeserializer deserializer);
+
+  @protected
   ReactMessage sse_decode_react_message(SseDeserializer deserializer);
 
   @protected
@@ -6489,6 +6509,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_mmcs_transfer_progress_Sse(
       RustStreamSink<MMCSTransferProgress> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_StreamSink_rcs_event_Sse(
+      RustStreamSink<RcsEvent> self, SseSerializer serializer);
 
   @protected
   void sse_encode_StreamSink_transfer_progress_Sse(
@@ -8034,6 +8058,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_quota_info(QuotaInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rcs_event(RcsEvent self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_rcs_pairing_event(
+      RcsPairingEvent self, SseSerializer serializer);
 
   @protected
   void sse_encode_react_message(ReactMessage self, SseSerializer serializer);
