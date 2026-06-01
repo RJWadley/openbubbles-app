@@ -15,6 +15,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"sync"
@@ -25,6 +26,8 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/events"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 // required for c-archive builds; never called.
@@ -91,6 +94,17 @@ func parseCookies(raw string) map[string]string {
 	return out
 }
 
+func protoJSON(msg proto.Message) string {
+	data, err := protojson.MarshalOptions{
+		UseProtoNames:   true,
+		EmitUnpopulated: false,
+	}.Marshal(msg)
+	if err != nil {
+		return fmt.Sprintf("%+v", msg)
+	}
+	return string(data)
+}
+
 // serializeEvent shapes libgm events into JSON the Rust side can render directly.
 // We keep the schema flat and discriminated by `kind`.
 func serializeEvent(evt any) map[string]any {
@@ -111,17 +125,52 @@ func serializeEvent(evt any) map[string]any {
 		out["kind"] = "conversation"
 		out["conversation_id"] = e.GetConversationID()
 		out["name"] = e.GetName()
+		out["text"] = e.GetName()
+		out["proto_json"] = protoJSON(e)
+	case *gmproto.Message:
+		out["kind"] = "message"
+		out["conversation_id"] = e.GetConversationID()
+		out["participant_id"] = e.GetParticipantID()
+		out["message_id"] = e.GetMessageID()
+		out["timestamp"] = e.GetTimestamp()
+		out["text"] = extractText(e)
+		out["proto_json"] = protoJSON(e)
+	case *gmproto.TypingData:
+		out["kind"] = "typing"
+		out["conversation_id"] = e.GetConversationID()
+		if user := e.GetUser(); user != nil {
+			out["participant_id"] = user.GetNumber()
+		}
+		out["text"] = e.GetType().String()
+		out["proto_json"] = protoJSON(e)
+	case *gmproto.UserAlertEvent:
+		out["kind"] = "user_alert"
+		out["text"] = e.GetAlertType().String()
+		out["proto_json"] = protoJSON(e)
+	case *gmproto.AccountChangeOrSomethingEvent:
+		out["kind"] = "account_change"
+		out["proto_json"] = protoJSON(e)
+	case *gmproto.Settings:
+		out["kind"] = "settings"
+		out["proto_json"] = protoJSON(e)
 	case *events.PairSuccessful:
 		out["kind"] = "pair_successful"
 		out["phone_id"] = e.PhoneID
 	case *events.ClientReady:
 		out["kind"] = "client_ready"
+		out["session_id"] = e.SessionID
+		out["conversation_count"] = len(e.Conversations)
 	case *events.AuthTokenRefreshed:
 		out["kind"] = "auth_token_refreshed"
+	case *events.BrowserActive:
+		out["kind"] = "browser_active"
+		out["session_id"] = e.SessionID
 	case *events.GaiaLoggedOut:
 		out["kind"] = "gaia_logged_out"
 	case *events.NoDataReceived:
 		out["kind"] = "no_data_received"
+	case *events.ListenRecovered:
+		out["kind"] = "listen_recovered"
 	case *events.PhoneNotResponding:
 		out["kind"] = "phone_not_responding"
 	case *events.PhoneRespondingAgain:
@@ -135,11 +184,244 @@ func serializeEvent(evt any) map[string]any {
 	case *events.PingFailed:
 		out["kind"] = "ping_failed"
 		out["error"] = fmt.Sprintf("%v", e.Error)
+		out["error_count"] = e.ErrorCount
+	case *events.HackySetActiveMayFail:
+		out["kind"] = "set_active_may_fail"
+	case *gmproto.RevokePairData:
+		out["kind"] = "pair_revoked"
+		out["proto_json"] = protoJSON(e)
 	default:
 		out["kind"] = "unknown"
 		out["debug"] = fmt.Sprintf("%T %+v", evt, evt)
 	}
 	return out
+}
+
+func serializeConversation(conv *gmproto.Conversation) map[string]any {
+	if conv == nil {
+		return map[string]any{}
+	}
+	latest := conv.GetLatestMessage()
+	participants := conv.GetParticipants()
+	serializedParticipants := make([]map[string]any, 0, len(participants))
+	for _, participant := range participants {
+		serializedParticipants = append(serializedParticipants, serializeParticipant(participant))
+	}
+	out := map[string]any{
+		"kind":                "conversation",
+		"conversation_id":     conv.GetConversationID(),
+		"name":                conv.GetName(),
+		"text":                latest.GetDisplayContent(),
+		"latest_text":         latest.GetDisplayContent(),
+		"latest_sender":       latest.GetDisplayName(),
+		"latest_from_me":      latest.GetFromMe(),
+		"latest_message_id":   conv.GetLatestMessageID(),
+		"last_timestamp":      conv.GetLastMessageTimestamp(),
+		"unread":              conv.GetUnread(),
+		"is_group":            conv.GetIsGroupChat(),
+		"read_only":           conv.GetReadOnly(),
+		"status":              conv.GetStatus().String(),
+		"type":                conv.GetType().String(),
+		"send_mode":           conv.GetSendMode().String(),
+		"default_outgoing_id": conv.GetDefaultOutgoingID(),
+		"other_participants":  conv.GetOtherParticipants(),
+		"participants":        serializedParticipants,
+		"participant_count":   len(participants),
+		"pinned":              conv.GetPinned(),
+		"group_avatar_url":    conv.GetGroupAvatarURL(),
+		"raw_json":            protoJSON(conv),
+	}
+	if out["name"] == "" {
+		out["name"] = latest.GetDisplayName()
+	}
+	return out
+}
+
+func serializeParticipant(participant *gmproto.Participant) map[string]any {
+	if participant == nil {
+		return map[string]any{}
+	}
+	id := participant.GetID()
+	return map[string]any{
+		"id_type":          id.GetType().String(),
+		"number":           id.GetNumber(),
+		"participant_id":   id.GetParticipantID(),
+		"first_name":       participant.GetFirstName(),
+		"full_name":        participant.GetFullName(),
+		"formatted_number": participant.GetFormattedNumber(),
+		"contact_id":       participant.GetContactID(),
+		"is_me":            participant.GetIsMe(),
+		"is_visible":       participant.GetIsVisible(),
+		"avatar_hex_color": participant.GetAvatarHexColor(),
+	}
+}
+
+func serializeMessage(msg *gmproto.Message) map[string]any {
+	if msg == nil {
+		return map[string]any{}
+	}
+	status := msg.GetMessageStatus().GetStatus()
+	sender := msg.GetSenderParticipant()
+	messageInfo := msg.GetMessageInfo()
+	media := serializeMediaParts(messageInfo)
+	reactions := serializeReactions(msg.GetReactions())
+	reply := msg.GetReplyMessage()
+	senderName := sender.GetFullName()
+	if senderName == "" {
+		senderName = sender.GetFirstName()
+	}
+	if senderName == "" {
+		senderName = sender.GetFormattedNumber()
+	}
+	return map[string]any{
+		"kind":                  "message",
+		"conversation_id":       msg.GetConversationID(),
+		"message_id":            msg.GetMessageID(),
+		"participant_id":        msg.GetParticipantID(),
+		"sender_participant":    serializeParticipant(sender),
+		"sender_name":           senderName,
+		"text":                  extractText(msg),
+		"timestamp":             msg.GetTimestamp(),
+		"type":                  msg.GetType(),
+		"msg_type":              msg.GetMsgType().GetType(),
+		"from_me":               sender.GetIsMe() || status < gmproto.MessageStatusType_INCOMING_COMPLETE,
+		"status":                status.String(),
+		"status_code":           int32(status),
+		"status_text":           msg.GetMessageStatus().GetStatusText(),
+		"status_error":          msg.GetMessageStatus().GetErrMsg(),
+		"message_info_count":    len(messageInfo),
+		"text_part_count":       countTextParts(messageInfo),
+		"media_count":           len(media),
+		"media":                 media,
+		"reaction_count":        len(reactions),
+		"reactions":             reactions,
+		"reply_message_id":      reply.GetMessageID(),
+		"reply_conversation_id": reply.GetConversationID(),
+		"has_reply":             reply != nil,
+		"subject":               msg.GetSubject(),
+		"raw_json":              protoJSON(msg),
+	}
+}
+
+func serializeMediaParts(infos []*gmproto.MessageInfo) []map[string]any {
+	media := make([]map[string]any, 0)
+	for _, info := range infos {
+		if info == nil || info.GetMediaContent() == nil {
+			continue
+		}
+		item := info.GetMediaContent()
+		dimensions := item.GetDimensions()
+		media = append(media, map[string]any{
+			"action_message_id":            info.GetActionMessageID(),
+			"format":                       item.GetFormat().String(),
+			"media_id":                     item.GetMediaID(),
+			"thumbnail_media_id":           item.GetThumbnailMediaID(),
+			"name":                         item.GetMediaName(),
+			"mime_type":                    item.GetMimeType(),
+			"size":                         item.GetSize(),
+			"width":                        dimensions.GetWidth(),
+			"height":                       dimensions.GetHeight(),
+			"has_media_data":               len(item.GetMediaData()) > 0,
+			"media_data_b64":               base64.StdEncoding.EncodeToString(item.GetMediaData()),
+			"has_decryption_key":           len(item.GetDecryptionKey()) > 0,
+			"decryption_key_b64":           base64.StdEncoding.EncodeToString(item.GetDecryptionKey()),
+			"has_thumbnail_decryption_key": len(item.GetThumbnailDecryptionKey()) > 0,
+			"thumbnail_decryption_key_b64": base64.StdEncoding.EncodeToString(item.GetThumbnailDecryptionKey()),
+		})
+	}
+	return media
+}
+
+func serializeReactions(reactions []*gmproto.ReactionEntry) []map[string]any {
+	serialized := make([]map[string]any, 0, len(reactions))
+	for _, reaction := range reactions {
+		if reaction == nil {
+			continue
+		}
+		data := reaction.GetData()
+		serialized = append(serialized, map[string]any{
+			"unicode":         data.GetUnicode(),
+			"type":            data.GetType().String(),
+			"participant_ids": reaction.GetParticipantIDs(),
+		})
+	}
+	return serialized
+}
+
+func getOutgoingParticipant(conv *gmproto.Conversation) (string, *gmproto.SIMPayload) {
+	outgoingID := conv.GetDefaultOutgoingID()
+	var simPayload *gmproto.SIMPayload
+	for _, participant := range conv.GetParticipants() {
+		if participant.GetID().GetParticipantID() == outgoingID || participant.GetIsMe() {
+			simPayload = participant.GetSimPayload()
+			if outgoingID == "" {
+				outgoingID = participant.GetID().GetParticipantID()
+			}
+			break
+		}
+	}
+	return outgoingID, simPayload
+}
+
+func sendPayload(client *libgm.Client, conv *gmproto.Conversation, tmp string, infos []*gmproto.MessageInfo) (*gmproto.SendMessageResponse, error) {
+	outgoingID, simPayload := getOutgoingParticipant(conv)
+	return client.SendMessage(&gmproto.SendMessageRequest{
+		ConversationID: conv.GetConversationID(),
+		MessagePayload: &gmproto.MessagePayload{
+			TmpID:          tmp,
+			ConversationID: conv.GetConversationID(),
+			ParticipantID:  outgoingID,
+			TmpID2:         tmp,
+			MessageInfo:    infos,
+		},
+		SIMPayload: simPayload,
+		TmpID:      tmp,
+		ForceRCS: conv.GetType() == gmproto.ConversationType_RCS &&
+			conv.GetSendMode() == gmproto.ConversationSendMode_SEND_MODE_AUTO,
+	})
+}
+
+func countTextParts(infos []*gmproto.MessageInfo) int {
+	count := 0
+	for _, info := range infos {
+		if info != nil && info.GetMessageContent() != nil {
+			count++
+		}
+	}
+	return count
+}
+
+func enqueueEvent(queue chan map[string]any, event map[string]any) {
+	select {
+	case queue <- event:
+	default:
+		logger.Warn().Msg("event queue full, dropping event")
+	}
+}
+
+func enqueueConversationSnapshot(client *libgm.Client, queue chan map[string]any, count int) {
+	resp, err := client.ListConversations(count, gmproto.ListConversationsRequest_INBOX)
+	if err != nil {
+		enqueueEvent(queue, map[string]any{
+			"kind":  "conversation_list_error",
+			"error": err.Error(),
+		})
+		return
+	}
+	enqueueEvent(queue, map[string]any{
+		"kind":  "conversation_list_loaded",
+		"count": len(resp.GetConversations()),
+	})
+	for _, conv := range resp.GetConversations() {
+		enqueueEvent(queue, serializeConversation(conv))
+	}
+}
+
+func handleClientEvent(client *libgm.Client, queue chan map[string]any, evt any) {
+	enqueueEvent(queue, serializeEvent(evt))
+	if _, ok := evt.(*events.ClientReady); ok {
+		go enqueueConversationSnapshot(client, queue, 30)
+	}
 }
 
 func extractText(m *gmproto.Message) string {
@@ -178,11 +460,7 @@ func OBStartGaiaPairing(cookies *C.char) *C.char {
 
 	client := libgm.NewClient(auth, nil, logger)
 	client.SetEventHandler(func(evt any) {
-		select {
-		case eventQueue <- serializeEvent(evt):
-		default:
-			logger.Warn().Msg("event queue full, dropping event")
-		}
+		handleClientEvent(client, eventQueue, evt)
 	})
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -244,6 +522,219 @@ func OBPollEvent(timeoutMs C.int) *C.char {
 	}
 }
 
+// OBListConversations fetches recent inbox conversations.
+//
+//export OBListConversations
+func OBListConversations(count C.int) *C.char {
+	s := getState()
+	if s == nil || s.client == nil {
+		return jsonErr("no active session")
+	}
+	if count <= 0 {
+		count = 30
+	}
+	resp, err := s.client.ListConversations(int(count), gmproto.ListConversationsRequest_INBOX)
+	if err != nil {
+		return jsonErr("list conversations: %v", err)
+	}
+	conversations := resp.GetConversations()
+	out := make([]map[string]any, 0, len(conversations))
+	for _, conv := range conversations {
+		out = append(out, serializeConversation(conv))
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":    true,
+		"items": out,
+	})
+	return cString(string(b))
+}
+
+// OBGetConversation fetches one full conversation by ID.
+//
+//export OBGetConversation
+func OBGetConversation(conversationID *C.char) *C.char {
+	s := getState()
+	if s == nil || s.client == nil {
+		return jsonErr("no active session")
+	}
+	id := strings.TrimSpace(C.GoString(conversationID))
+	if id == "" {
+		return jsonErr("conversation id is empty")
+	}
+	conv, err := s.client.GetConversation(id)
+	if err != nil {
+		return jsonErr("get conversation: %v", err)
+	}
+	msgResp, err := s.client.FetchMessages(id, 50, nil)
+	if err != nil {
+		return jsonErr("fetch messages: %v", err)
+	}
+	messages := msgResp.GetMessages()
+	serializedMessages := make([]map[string]any, 0, len(messages))
+	for _, msg := range messages {
+		serializedMessages = append(serializedMessages, serializeMessage(msg))
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":             true,
+		"conversation":   serializeConversation(conv),
+		"messages":       serializedMessages,
+		"message_count":  len(serializedMessages),
+		"total_messages": msgResp.GetTotalMessages(),
+	})
+	return cString(string(b))
+}
+
+// OBDownloadMedia downloads and decrypts one Google Messages media object.
+//
+//export OBDownloadMedia
+func OBDownloadMedia(mediaID *C.char, decryptionKeyB64 *C.char) *C.char {
+	s := getState()
+	if s == nil || s.client == nil {
+		return jsonErr("no active session")
+	}
+	id := strings.TrimSpace(C.GoString(mediaID))
+	keyRaw := strings.TrimSpace(C.GoString(decryptionKeyB64))
+	if id == "" {
+		return jsonErr("media id is empty")
+	}
+	var key []byte
+	if keyRaw != "" {
+		decoded, err := base64.StdEncoding.DecodeString(keyRaw)
+		if err != nil {
+			return jsonErr("decode media key: %v", err)
+		}
+		key = decoded
+	}
+	data, err := s.client.DownloadMedia(id, key)
+	if err != nil {
+		return jsonErr("download media: %v", err)
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":       true,
+		"media_id": id,
+		"data_b64": base64.StdEncoding.EncodeToString(data),
+		"size":     len(data),
+	})
+	return cString(string(b))
+}
+
+// OBSendTextMessage sends a text-only message to an existing conversation.
+//
+//export OBSendTextMessage
+func OBSendTextMessage(conversationID *C.char, text *C.char, tmpID *C.char) *C.char {
+	s := getState()
+	if s == nil || s.client == nil {
+		return jsonErr("no active session")
+	}
+	id := strings.TrimSpace(C.GoString(conversationID))
+	body := C.GoString(text)
+	tmp := strings.TrimSpace(C.GoString(tmpID))
+	if id == "" {
+		return jsonErr("conversation id is empty")
+	}
+	if strings.TrimSpace(body) == "" {
+		return jsonErr("message text is empty")
+	}
+	if tmp == "" {
+		tmp = fmt.Sprintf("openbubbles-%d", time.Now().UnixNano())
+	}
+
+	conv, err := s.client.GetConversation(id)
+	if err != nil {
+		return jsonErr("get conversation: %v", err)
+	}
+
+	resp, err := sendPayload(s.client, conv, tmp, []*gmproto.MessageInfo{{
+		Data: &gmproto.MessageInfo_MessageContent{MessageContent: &gmproto.MessageContent{
+			Content: body,
+		}},
+	}})
+	if err != nil {
+		return jsonErr("send message: %v", err)
+	}
+	status := resp.GetStatus()
+	if status != gmproto.SendMessageResponse_SUCCESS {
+		return jsonErr("send message status: %s", status.String())
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":     true,
+		"tmp_id": tmp,
+		"status": status.String(),
+	})
+	return cString(string(b))
+}
+
+// OBSendMediaMessage uploads and sends one media attachment to an existing conversation.
+//
+//export OBSendMediaMessage
+func OBSendMediaMessage(conversationID *C.char, path *C.char, mimeType *C.char, fileName *C.char, tmpID *C.char) *C.char {
+	s := getState()
+	if s == nil || s.client == nil {
+		return jsonErr("no active session")
+	}
+	id := strings.TrimSpace(C.GoString(conversationID))
+	filePath := strings.TrimSpace(C.GoString(path))
+	mime := strings.TrimSpace(C.GoString(mimeType))
+	name := strings.TrimSpace(C.GoString(fileName))
+	tmp := strings.TrimSpace(C.GoString(tmpID))
+	if id == "" {
+		return jsonErr("conversation id is empty")
+	}
+	if filePath == "" {
+		return jsonErr("media path is empty")
+	}
+	if mime == "" {
+		mime = "application/octet-stream"
+	}
+	if name == "" {
+		parts := strings.Split(filePath, "/")
+		name = parts[len(parts)-1]
+	}
+	if tmp == "" {
+		tmp = fmt.Sprintf("openbubbles-media-%d", time.Now().UnixNano())
+	}
+
+	file, err := os.Open(filePath)
+	if err != nil {
+		return jsonErr("open media: %v", err)
+	}
+	data, err := io.ReadAll(file)
+	_ = file.Close()
+	if err != nil {
+		return jsonErr("read media: %v", err)
+	}
+	if len(data) == 0 {
+		return jsonErr("media file is empty")
+	}
+
+	conv, err := s.client.GetConversation(id)
+	if err != nil {
+		return jsonErr("get conversation: %v", err)
+	}
+	media, err := s.client.UploadMedia(data, name, mime)
+	if err != nil {
+		return jsonErr("upload media: %v", err)
+	}
+	resp, err := sendPayload(s.client, conv, tmp, []*gmproto.MessageInfo{{
+		Data: &gmproto.MessageInfo_MediaContent{MediaContent: media},
+	}})
+	if err != nil {
+		return jsonErr("send media message: %v", err)
+	}
+	status := resp.GetStatus()
+	if status != gmproto.SendMessageResponse_SUCCESS {
+		return jsonErr("send media message status: %s", status.String())
+	}
+	b, _ := json.Marshal(map[string]any{
+		"ok":       true,
+		"tmp_id":   tmp,
+		"status":   status.String(),
+		"media_id": media.GetMediaID(),
+		"mime":     media.GetMimeType(),
+	})
+	return cString(string(b))
+}
+
 // OBSaveSession serializes AuthData to disk.
 //
 //export OBSaveSession
@@ -284,10 +775,7 @@ func OBLoadSession(path *C.char) *C.char {
 	eventQueue := make(chan map[string]any, 256)
 	client := libgm.NewClient(auth, nil, logger)
 	client.SetEventHandler(func(evt any) {
-		select {
-		case eventQueue <- serializeEvent(evt):
-		default:
-		}
+		handleClientEvent(client, eventQueue, evt)
 	})
 
 	setState(&bridgeState{

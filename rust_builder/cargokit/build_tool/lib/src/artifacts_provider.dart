@@ -91,6 +91,13 @@ class ArtifactProvider {
               ))
           .where((element) => File(element.path).existsSync())
           .toList();
+      for (final extra in Directory(targetDir).listSync().whereType<File>()) {
+        final name = path.basename(extra.path);
+        if (name.endsWith('.so') &&
+            !artifacts.any((artifact) => artifact.finalFileName == name)) {
+          artifacts.add(Artifact(path: extra.path, finalFileName: name));
+        }
+      }
       result[target] = artifacts;
     }
     return result;

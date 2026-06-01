@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:bluebubbles/helpers/ui/facetime_helpers.dart';
 import 'package:bluebubbles/database/models.dart';
 import 'package:bluebubbles/services/services.dart';
+import 'package:bluebubbles/services/rcs/rcs_bridge_service.dart';
 import 'package:bluebubbles/helpers/helpers.dart';
 import 'package:bluebubbles/utils/file_utils.dart';
 import 'package:bluebubbles/services/rustpush/rustpush_service.dart';
@@ -406,6 +407,34 @@ class ActionHandler extends GetxService {
     if (m.attachments.isEmpty) return;
     final attachment = m.attachments.first!;
     final progress = attachmentProgress.firstWhere((e) => e.item1 == attachment.guid);
+    if (c.isRcs) {
+      try {
+        await RcsBridgeService.instance.sendMediaMessage(
+          conversationId: c.guidRefs.firstWhere(
+            (ref) => !ref.startsWith('rcs:'),
+            orElse: () => c.guid.substring('rcs:'.length),
+          ),
+          path: attachment.getFile().path!,
+          mimeType: attachment.mimeType ?? mime(attachment.transferName) ?? 'application/octet-stream',
+          fileName: attachment.transferName ?? basename(attachment.getFile().path!),
+          tmpId: m.guid ?? uuid.v4(),
+        );
+        progress.item2.value = 1;
+        await c.addMessage(m);
+        attachmentProgress.removeWhere((e) => e.item1 == attachment.guid || e.item2.value >= 1);
+        return;
+      } catch (error, stack) {
+        Logger.error('Failed to send RCS attachment!', error: error, trace: stack);
+        final tempGuid = m.guid;
+        m = handleSendError(error, m);
+        if (!ls.isAlive || !(cm.getChatController(c.guid)?.isAlive ?? false)) {
+          await notif.createFailedToSend(c);
+        }
+        await Message.replaceMessage(tempGuid, m);
+        attachmentProgress.removeWhere((e) => e.item1 == attachment.guid || e.item2.value >= 1);
+        rethrow;
+      }
+    }
     final completer = Completer<void>();
     latestCancelToken = CancelToken();
     var apnsSuccess = false;
@@ -672,7 +701,7 @@ class ActionHandler extends GetxService {
       case "typing-indicator":
         final chat = chats.chats.firstWhereOrNull((element) => element.guid == data["guid"]);
         if (chat != null) {
-          final controller = cvc(chat);
+          cvc(chat);
           // controller.showTypingIndicator.value = data["display"];
         }
         return;

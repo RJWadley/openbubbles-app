@@ -23,7 +23,13 @@ fn build_gmessages_bridge() -> std::io::Result<()> {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let bridge_dir = manifest_dir.join("gmessages_bridge");
     let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
-    let archive_path = out_dir.join("libgmessages_bridge.a");
+    let target = env::var("TARGET").unwrap_or_default();
+    let is_android = target.contains("android");
+    let output_path = if is_android {
+        android_artifact_dir(&out_dir).join("libgmessages_bridge.so")
+    } else {
+        out_dir.join("libgmessages_bridge.a")
+    };
 
     // Re-run if any Go source changes.
     println!("cargo:rerun-if-changed={}", bridge_dir.display());
@@ -32,13 +38,14 @@ fn build_gmessages_bridge() -> std::io::Result<()> {
     println!("cargo:rerun-if-env-changed=GMESSAGES_BRIDGE_GOOS");
     println!("cargo:rerun-if-env-changed=GMESSAGES_BRIDGE_GOARCH");
 
-    let target = env::var("TARGET").unwrap_or_default();
     let mut cmd = Command::new("go");
     cmd.arg("build")
-        .arg("-buildmode=c-archive")
+        .arg(if is_android { "-buildmode=c-shared" } else { "-buildmode=c-archive" })
         .arg("-trimpath")
+        .arg("-ldflags")
+        .arg("-extldflags=-Wl,-z,max-page-size=16384")
         .arg("-o")
-        .arg(&archive_path)
+        .arg(&output_path)
         .arg(".")
         .current_dir(&bridge_dir)
         .env("CGO_ENABLED", "1");
@@ -50,6 +57,10 @@ fn build_gmessages_bridge() -> std::io::Result<()> {
     // toolchain own NDK discovery.
     if let Ok(cc) = env::var("GMESSAGES_BRIDGE_CC") {
         cmd.env("CC", cc);
+    } else if is_android {
+        if let Some(cc) = android_cc_for_target(&target) {
+            cmd.env("CC", cc);
+        }
     }
     if let Ok(goos) = env::var("GMESSAGES_BRIDGE_GOOS") {
         cmd.env("GOOS", goos);
@@ -66,6 +77,9 @@ fn build_gmessages_bridge() -> std::io::Result<()> {
         cmd.env("GOARCH", "amd64");
     } else if target.starts_with("armv7") {
         cmd.env("GOARCH", "arm");
+        cmd.env("GOARM", "7");
+    } else if target.starts_with("i686") {
+        cmd.env("GOARCH", "386");
     }
 
     let status = cmd.status().map_err(|e| {
@@ -84,8 +98,16 @@ fn build_gmessages_bridge() -> std::io::Result<()> {
         ));
     }
 
-    println!("cargo:rustc-link-search=native={}", out_dir.display());
-    println!("cargo:rustc-link-lib=static=gmessages_bridge");
+    println!(
+        "cargo:rustc-link-search=native={}",
+        output_path.parent().unwrap().display()
+    );
+    if is_android {
+        println!("cargo:rustc-link-lib=dylib=gmessages_bridge");
+        println!("cargo:rustc-link-arg=-Wl,-z,max-page-size=16384");
+    } else {
+        println!("cargo:rustc-link-lib=static=gmessages_bridge");
+    }
 
     // c-archive output needs the platform pthread/system libs to satisfy
     // Go runtime symbols. Skipped on Android because the NDK linker
@@ -102,4 +124,51 @@ fn build_gmessages_bridge() -> std::io::Result<()> {
     }
 
     Ok(())
+}
+
+fn android_artifact_dir(out_dir: &std::path::Path) -> PathBuf {
+    // OUT_DIR looks like:
+    // <target-dir>/<triple>/<profile>/build/<pkg-hash>/out
+    // Cargokit packages extra shared libraries that sit in <profile>.
+    out_dir
+        .ancestors()
+        .nth(3)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| out_dir.to_path_buf())
+}
+
+fn android_cc_for_target(target: &str) -> Option<String> {
+    let key = format!("CC_{}", target);
+    if let Ok(cc) = env::var(&key) {
+        if let Some(driver) = android_target_driver(&cc, target) {
+            return Some(driver);
+        }
+        return Some(cc);
+    }
+    env::var("CC")
+        .ok()
+        .and_then(|cc| android_target_driver(&cc, target).or(Some(cc)))
+}
+
+fn android_target_driver(cc: &str, target: &str) -> Option<String> {
+    let clang_path = std::path::Path::new(cc);
+    let bin_dir = clang_path.parent()?;
+    let prefix = if target.starts_with("aarch64") {
+        "aarch64-linux-android"
+    } else if target.starts_with("armv7") {
+        "armv7a-linux-androideabi"
+    } else if target.starts_with("i686") {
+        "i686-linux-android"
+    } else if target.starts_with("x86_64") {
+        "x86_64-linux-android"
+    } else {
+        return None;
+    };
+    for api in ["24", "23", "22", "21"] {
+        let driver = bin_dir.join(format!("{prefix}{api}-clang"));
+        if driver.exists() {
+            return Some(driver.to_string_lossy().into_owned());
+        }
+    }
+    None
 }

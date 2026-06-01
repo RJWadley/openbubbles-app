@@ -21,31 +21,35 @@ pub mod bbhwinfo {
 }
 
 pub fn init_logger(path: &Path) {
-    #[cfg(target_os = "android")]
-    let system = android_logger::AndroidLogger::new(
-        android_logger::Config::default().with_max_level(log::LevelFilter::Debug),
-    );
-    #[cfg(not(target_os = "android"))]
-    let system = {
-        if let Err(_) = std::env::var("RUST_LOG") {
-            std::env::set_var("RUST_LOG", "debug");
-        }
-        pretty_env_logger::formatted_builder()
-            .build()
-    };
+    static LOGGER_INIT: OnceLock<()> = OnceLock::new();
 
-    println!("here??");
-    
-    let (logger, _) = Logger::try_with_str("debug").expect("No logger?")
-        .log_to_file(FileSpec::default().directory(path.join("logs")).suppress_timestamp())
-        .append()
-        .format(opt_format)
-        .cleanup_in_background_thread(false)
-        .rotate(Criterion::AgeOrSize(Age::Day, 1024 * 1024 * 10 /* 10 MB */), Naming::Numbers, Cleanup::KeepLogFiles(1))
-        .write_mode(WriteMode::BufferAndFlush)
-        .build().unwrap();
-    
-    multi_log::MultiLogger::init(vec![Box::new(system), logger], log::Level::Trace).expect("No init?");
+    LOGGER_INIT.get_or_init(|| {
+        #[cfg(target_os = "android")]
+        let system = android_logger::AndroidLogger::new(
+            android_logger::Config::default().with_max_level(log::LevelFilter::Debug),
+        );
+        #[cfg(not(target_os = "android"))]
+        let system = {
+            if let Err(_) = std::env::var("RUST_LOG") {
+                std::env::set_var("RUST_LOG", "debug");
+            }
+            pretty_env_logger::formatted_builder()
+                .build()
+        };
+
+        let (logger, _) = Logger::try_with_str("debug").expect("No logger?")
+            .log_to_file(FileSpec::default().directory(path.join("logs")).suppress_timestamp())
+            .append()
+            .format(opt_format)
+            .cleanup_in_background_thread(false)
+            .rotate(Criterion::AgeOrSize(Age::Day, 1024 * 1024 * 10 /* 10 MB */), Naming::Numbers, Cleanup::KeepLogFiles(1))
+            .write_mode(WriteMode::BufferAndFlush)
+            .build().unwrap();
+
+        if let Err(error) = multi_log::MultiLogger::init(vec![Box::new(system), logger], log::Level::Trace) {
+            eprintln!("Rust logger already initialized or unavailable: {error:?}");
+        }
+    });
 }
 
 mod native;
